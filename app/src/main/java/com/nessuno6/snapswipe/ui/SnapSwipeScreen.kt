@@ -52,7 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.nessuno6.snapswipe.R
-import com.nessuno6.snapswipe.data.MediaFilter
+import com.nessuno6.snapswipe.data.FolderSelection
 import com.nessuno6.snapswipe.data.formatBytes
 import com.nessuno6.snapswipe.ui.oneui.OneUi
 import com.nessuno6.snapswipe.ui.oneui.OneUiDimens
@@ -172,10 +172,11 @@ fun SnapSwipeScreen(
 
             state.showSettings -> {
                 SettingsScreen(
-                    filter = state.filter,
+                    folderSelection = state.folderSelection,
+                    availableFolders = state.availableFolders,
                     sortOrder = state.sortOrder,
                     updateState = state.updateState,
-                    onSelectFilter = viewModel::setFilter,
+                    onSelectFolder = viewModel::setFolderSelection,
                     onSelectSort = viewModel::setSortOrder,
                     onRestartSession = viewModel::restartSession,
                     onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
@@ -198,7 +199,7 @@ fun SnapSwipeScreen(
                     onOpenTrashReview = { viewModel.setShowTrashReview(true) },
                     onOpenSettings = { viewModel.setShowSettings(true) },
                     onTapCard = { viewModel.setPreviewItem(it) },
-                    onSwitchToAllPhotos = { viewModel.setFilter(MediaFilter.ALL_PHOTOS) },
+                    onSwitchToAllPhotos = { viewModel.setFolderSelection(FolderSelection.AllPhotos) },
                     onRestartSession = viewModel::restartSession,
                 )
             }
@@ -296,7 +297,7 @@ private fun MainSwipeContent(
 
                 state.items.isEmpty() -> {
                     EmptyScreenshotsCard(
-                        filter = state.filter,
+                        folderSelection = state.folderSelection,
                         onSwitchToAllPhotos = onSwitchToAllPhotos,
                         onReload = onRestartSession,
                         modifier = Modifier.align(Alignment.Center),
@@ -403,11 +404,13 @@ private fun MainSwipeContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Left island: App title + progress counter
+            // Left island: Folder label + progress counter
             Row(
                 modifier = Modifier
                     .height(OneUiDimens.TopPillHeight)
+                    .widthIn(max = 210.dp)
                     .oneUiGlass(hazeState, OneUiShapes.Capsule)
+                    .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenSettings)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -420,12 +423,14 @@ private fun MainSwipeContent(
                 )
                 Text(
                     text = if (state.items.isNotEmpty() && !state.isDone) {
-                        "${state.currentIndex + 1} / ${state.items.size}"
+                        "${state.folderSelection.label} · ${state.currentIndex + 1}/${state.items.size}"
                     } else {
-                        state.filter.label
+                        state.folderSelection.label
                     },
                     style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold),
                     color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -648,7 +653,7 @@ private fun PermissionEmptyCard(
 
 @Composable
 private fun EmptyScreenshotsCard(
-    filter: MediaFilter,
+    folderSelection: FolderSelection,
     onSwitchToAllPhotos: () -> Unit,
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
@@ -671,13 +676,14 @@ private fun EmptyScreenshotsCard(
             modifier = Modifier.size(48.dp),
         )
         Text(
-            text = if (filter == MediaFilter.SCREENSHOTS) "No screenshots found" else "No photos found",
+            text = "No images in ${folderSelection.label}",
             style = OneUi.type.sectionHeader,
             color = c.onSurface,
+            textAlign = TextAlign.Center,
         )
         Text(
-            text = if (filter == MediaFilter.SCREENSHOTS) {
-                "Your Screenshots folder is clean! You can also switch to All photos."
+            text = if (folderSelection != FolderSelection.AllPhotos) {
+                "This folder is clean! You can switch to another folder in Settings or browse all photos."
             } else {
                 "No images were found in your gallery."
             },
@@ -686,7 +692,7 @@ private fun EmptyScreenshotsCard(
             textAlign = TextAlign.Center,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (filter == MediaFilter.SCREENSHOTS) {
+            if (folderSelection != FolderSelection.AllPhotos) {
                 Box(
                     modifier = Modifier
                         .clip(OneUiShapes.Capsule)

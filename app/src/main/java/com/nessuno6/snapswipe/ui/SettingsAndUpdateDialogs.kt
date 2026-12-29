@@ -45,7 +45,8 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.nessuno6.snapswipe.BuildConfig
 import com.nessuno6.snapswipe.R
-import com.nessuno6.snapswipe.data.MediaFilter
+import com.nessuno6.snapswipe.data.FolderSelection
+import com.nessuno6.snapswipe.data.MediaFolder
 import com.nessuno6.snapswipe.data.ScreenshotItem
 import com.nessuno6.snapswipe.data.SortOrder
 import com.nessuno6.snapswipe.ui.oneui.OneUi
@@ -65,10 +66,11 @@ import java.util.Locale
 
 @Composable
 fun SettingsScreen(
-    filter: MediaFilter,
+    folderSelection: FolderSelection,
+    availableFolders: List<MediaFolder>,
     sortOrder: SortOrder,
     updateState: UpdateUiState,
-    onSelectFilter: (MediaFilter) -> Unit,
+    onSelectFolder: (FolderSelection) -> Unit,
     onSelectSort: (SortOrder) -> Unit,
     onRestartSession: () -> Unit,
     onCheckUpdates: () -> Unit,
@@ -77,6 +79,10 @@ fun SettingsScreen(
     val c = OneUi.colors
     val context = LocalContext.current
     val hazeState = remember { HazeState() }
+    val totalPhotos = remember(availableFolders) { availableFolders.sumOf { it.count } }
+    val specificFolders = remember(availableFolders) {
+        availableFolders.filterNot { it.bucketName.equals("Screenshots", ignoreCase = true) }
+    }
     val lastCheckText = remember(updateState) {
         val ts = UpdateManager.getLastCheckTimestamp(context)
         if (ts <= 0L) "Auto-checks every 24 hours"
@@ -105,13 +111,36 @@ fun SettingsScreen(
             ) {
                 SectionLabel("Source")
                 GroupedCard {
-                    MediaFilter.entries.forEachIndexed { idx, option ->
-                        if (idx > 0) InsetDivider()
-                        SelectableRow(
-                            title = option.label,
-                            selected = filter == option,
-                            onClick = { onSelectFilter(option) },
-                        )
+                    SelectableRow(
+                        title = FolderSelection.Screenshots.label,
+                        trailingText = availableFolders
+                            .firstOrNull { it.bucketName.equals("Screenshots", ignoreCase = true) }
+                            ?.count?.toString(),
+                        selected = folderSelection == FolderSelection.Screenshots,
+                        onClick = { onSelectFolder(FolderSelection.Screenshots) },
+                    )
+                    InsetDivider()
+                    SelectableRow(
+                        title = FolderSelection.AllPhotos.label,
+                        trailingText = totalPhotos.takeIf { it > 0 }?.toString(),
+                        selected = folderSelection == FolderSelection.AllPhotos,
+                        onClick = { onSelectFolder(FolderSelection.AllPhotos) },
+                    )
+                }
+
+                if (specificFolders.isNotEmpty()) {
+                    SectionLabel("Folders on device")
+                    GroupedCard {
+                        specificFolders.forEachIndexed { idx, folder ->
+                            if (idx > 0) InsetDivider()
+                            val target = FolderSelection.Specific(folder.bucketName)
+                            SelectableRow(
+                                title = folder.bucketName,
+                                trailingText = folder.count.toString(),
+                                selected = folderSelection == target,
+                                onClick = { onSelectFolder(target) },
+                            )
+                        }
                     }
                 }
 
@@ -130,8 +159,8 @@ fun SettingsScreen(
                 SectionLabel("Session")
                 GroupedCard {
                     ActionRow(
-                        title = "Restart swipe session",
-                        subtitle = "Reload screenshots from the beginning",
+                        title = if (sortOrder == SortOrder.RANDOM) "Reshuffle & restart" else "Restart swipe session",
+                        subtitle = if (sortOrder == SortOrder.RANDOM) "Shuffle items into a new random order" else "Reload items from the beginning",
                         iconRes = R.drawable.ic_swipe_refresh, // ONEUI-FALLBACK: refresh
                         onClick = onRestartSession,
                     )
@@ -227,6 +256,7 @@ private fun InsetDivider() {
 private fun SelectableRow(
     title: String,
     selected: Boolean,
+    trailingText: String? = null,
     onClick: () -> Unit,
 ) {
     val c = OneUi.colors
@@ -243,14 +273,29 @@ private fun SelectableRow(
             text = title,
             style = OneUi.type.listPrimary,
             color = if (selected) c.accent else c.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
         )
-        if (selected) {
-            Icon(
-                painter = painterResource(R.drawable.ic_swipe_keep), // ONEUI-FALLBACK: check
-                contentDescription = "Selected",
-                tint = c.accent,
-                modifier = Modifier.size(20.dp),
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (!trailingText.isNullOrBlank()) {
+                Text(
+                    text = trailingText,
+                    style = OneUi.type.listSecondary,
+                    color = if (selected) c.accent else c.onSurfaceVariant,
+                )
+            }
+            if (selected) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_swipe_keep), // ONEUI-FALLBACK: check
+                    contentDescription = "Selected",
+                    tint = c.accent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }

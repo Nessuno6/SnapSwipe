@@ -29,12 +29,30 @@ data class ScreenshotItem(
         if (width > 0 && height > 0) "${width}×${height}" else ""
 }
 
-enum class MediaFilter(val label: String) {
-    SCREENSHOTS("Screenshots"),
-    ALL_PHOTOS("All photos"),
+@Immutable
+data class MediaFolder(
+    val bucketName: String,
+    val count: Int,
+)
+
+sealed interface FolderSelection {
+    val label: String
+
+    data object Screenshots : FolderSelection {
+        override val label: String = "Screenshots"
+    }
+
+    data object AllPhotos : FolderSelection {
+        override val label: String = "All photos"
+    }
+
+    data class Specific(val bucketName: String) : FolderSelection {
+        override val label: String = bucketName
+    }
 }
 
 enum class SortOrder(val label: String) {
+    RANDOM("Random"),
     NEWEST("Newest first"),
     OLDEST("Oldest first"),
     LARGEST("Largest first"),

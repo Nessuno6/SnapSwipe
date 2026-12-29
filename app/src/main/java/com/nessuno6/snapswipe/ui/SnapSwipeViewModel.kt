@@ -5,7 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.nessuno6.snapswipe.data.MediaFilter
+import com.nessuno6.snapswipe.data.FolderSelection
+import com.nessuno6.snapswipe.data.MediaFolder
 import com.nessuno6.snapswipe.data.ScreenshotItem
 import com.nessuno6.snapswipe.data.ScreenshotRepository
 import com.nessuno6.snapswipe.data.SortOrder
@@ -40,11 +41,12 @@ sealed interface UpdateUiState {
 
 data class SnapSwipeUiState(
     val items: List<ScreenshotItem> = emptyList(),
+    val availableFolders: List<MediaFolder> = emptyList(),
     val currentIndex: Int = 0,
     val trashQueue: List<ScreenshotItem> = emptyList(),
     val history: List<SwipeRecord> = emptyList(),
-    val filter: MediaFilter = MediaFilter.SCREENSHOTS,
-    val sortOrder: SortOrder = SortOrder.NEWEST,
+    val folderSelection: FolderSelection = FolderSelection.Screenshots,
+    val sortOrder: SortOrder = SortOrder.RANDOM,
     val isLoading: Boolean = false,
     val hasLoadedOnce: Boolean = false,
     val showTrashReview: Boolean = false,
@@ -56,7 +58,6 @@ data class SnapSwipeUiState(
 ) {
     val currentItem: ScreenshotItem? get() = items.getOrNull(currentIndex)
     val nextItem: ScreenshotItem? get() = items.getOrNull(currentIndex + 1)
-    val remainingCount: Int get() = (items.size - currentIndex).coerceAtLeast(0)
     val trashSizeBytes: Long get() = trashQueue.sumOf { it.sizeBytes }
     val canUndo: Boolean get() = history.isNotEmpty()
     val isDone: Boolean get() = hasLoadedOnce && !isLoading && items.isNotEmpty() && currentIndex >= items.size
@@ -72,14 +73,16 @@ class SnapSwipeViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val current = _uiState.value
             _uiState.update { it.copy(isLoading = true) }
+            val folders = runCatching { repository.loadFolders() }.getOrDefault(current.availableFolders)
             val loaded = runCatching {
-                repository.loadItems(current.filter, current.sortOrder)
+                repository.loadItems(current.folderSelection, current.sortOrder)
             }.getOrDefault(emptyList())
 
             _uiState.update { state ->
                 if (resetSession || !state.hasLoadedOnce) {
                     state.copy(
                         items = loaded,
+                        availableFolders = folders,
                         currentIndex = 0,
                         trashQueue = emptyList(),
                         history = emptyList(),
@@ -93,6 +96,7 @@ class SnapSwipeViewModel(application: Application) : AndroidViewModel(applicatio
                     val safeIndex = state.currentIndex.coerceIn(0, loaded.size)
                     state.copy(
                         items = loaded,
+                        availableFolders = folders,
                         currentIndex = safeIndex,
                         trashQueue = keptTrash,
                         history = keptHistory,
@@ -163,7 +167,7 @@ class SnapSwipeViewModel(application: Application) : AndroidViewModel(applicatio
                 showTrashReview = false,
             )
         }
-        showToast("Restored $count screenshots")
+        showToast("Restored $count items")
     }
 
     fun onTrashConfirmed(trashedItems: List<ScreenshotItem>) {
@@ -184,11 +188,16 @@ class SnapSwipeViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         showToast("Moved ${trashedItems.size} to Trash · Freed ${formatBytes(freedBytes)}")
+        // Refresh folder counts in background
+        viewModelScope.launch {
+            val updatedFolders = runCatching { repository.loadFolders() }.getOrNull() ?: return@launch
+            _uiState.update { it.copy(availableFolders = updatedFolders) }
+        }
     }
 
-    fun setFilter(filter: MediaFilter) {
-        if (_uiState.value.filter == filter) return
-        _uiState.update { it.copy(filter = filter) }
+    fun setFolderSelection(selection: FolderSelection) {
+        if (_uiState.value.folderSelection == selection) return
+        _uiState.update { it.copy(folderSelection = selection) }
         loadScreenshots(resetSession = true)
     }
 
@@ -209,6 +218,12 @@ class SnapSwipeViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setShowSettings(show: Boolean) {
         _uiState.update { it.copy(showSettings = show) }
+        if (show) {
+            viewModelScope.launch {
+                val folders = runCatching { repository.loadFolders() }.getOrNull() ?: return@launch
+                _uiState.update { it.copy(availableFolders = folders) }
+            }
+        }
     }
 
     fun setPreviewItem(item: ScreenshotItem?) {
