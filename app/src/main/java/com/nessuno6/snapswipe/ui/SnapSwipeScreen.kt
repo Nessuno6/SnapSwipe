@@ -1,0 +1,778 @@
+package com.nessuno6.snapswipe.ui
+
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.nessuno6.snapswipe.R
+import com.nessuno6.snapswipe.data.MediaFilter
+import com.nessuno6.snapswipe.data.formatBytes
+import com.nessuno6.snapswipe.ui.oneui.OneUi
+import com.nessuno6.snapswipe.ui.oneui.OneUiDimens
+import com.nessuno6.snapswipe.ui.oneui.OneUiShapes
+import com.nessuno6.snapswipe.ui.oneui.RecoilKind
+import com.nessuno6.snapswipe.ui.oneui.oneUiGlass
+import com.nessuno6.snapswipe.ui.oneui.recoilClickable
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun SnapSwipeScreen(
+    viewModel: SnapSwipeViewModel,
+    openUpdateOnStart: Boolean,
+) {
+    val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hazeState = remember { HazeState() }
+
+    val mediaPermission = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+    }
+
+    var hasPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, mediaPermission) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasPermission = granted
+        if (granted) {
+            viewModel.loadScreenshots(resetSession = true)
+        }
+    }
+
+    var pendingTrashItems by remember { mutableStateOf(emptyList<com.nessuno6.snapswipe.data.ScreenshotItem>()) }
+    val trashRequestLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && pendingTrashItems.isNotEmpty()) {
+            viewModel.onTrashConfirmed(pendingTrashItems)
+        }
+        pendingTrashItems = emptyList()
+    }
+
+    fun triggerSystemTrash() {
+        val itemsToTrash = state.trashQueue
+        if (itemsToTrash.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            pendingTrashItems = itemsToTrash
+            val pendingIntent = MediaStore.createTrashRequest(
+                context.contentResolver,
+                itemsToTrash.map { it.uri },
+                true,
+            )
+            trashRequestLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+        } else {
+            scope.launch {
+                val deleted = withContext(Dispatchers.IO) {
+                    itemsToTrash.filter { item ->
+                        runCatching { context.contentResolver.delete(item.uri, null, null) > 0 }
+                            .getOrDefault(false)
+                    }
+                }
+                if (deleted.isNotEmpty()) {
+                    viewModel.onTrashConfirmed(deleted)
+                } else {
+                    viewModel.showToast("Could not delete selected screenshots")
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(hasPermission) {
+        if (hasPermission && !state.hasLoadedOnce) {
+            viewModel.loadScreenshots(resetSession = true)
+        }
+    }
+
+    LaunchedEffect(openUpdateOnStart) {
+        viewModel.checkForUpdatesIfDue(forceShowDialog = openUpdateOnStart)
+    }
+
+    BackHandler(enabled = state.showTrashReview || state.showSettings) {
+        if (state.showTrashReview) viewModel.setShowTrashReview(false)
+        else if (state.showSettings) viewModel.setShowSettings(false)
+    }
+
+    var pendingSwipe by remember { mutableStateOf<ProgrammaticSwipe?>(null) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OneUi.colors.background),
+    ) {
+        when {
+            state.showTrashReview -> {
+                TrashReviewScreen(
+                    trashQueue = state.trashQueue,
+                    onBack = { viewModel.setShowTrashReview(false) },
+                    onRestoreItem = viewModel::restoreFromTrash,
+                    onRestoreAll = viewModel::restoreAllFromTrash,
+                    onConfirmTrash = ::triggerSystemTrash,
+                )
+            }
+
+            state.showSettings -> {
+                SettingsScreen(
+                    filter = state.filter,
+                    sortOrder = state.sortOrder,
+                    updateState = state.updateState,
+                    onSelectFilter = viewModel::setFilter,
+                    onSelectSort = viewModel::setSortOrder,
+                    onRestartSession = viewModel::restartSession,
+                    onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
+                    onBack = { viewModel.setShowSettings(false) },
+                )
+            }
+
+            else -> {
+                MainSwipeContent(
+                    state = state,
+                    hasPermission = hasPermission,
+                    hazeState = hazeState,
+                    pendingSwipe = pendingSwipe,
+                    onPendingSwipeConsumed = { pendingSwipe = null },
+                    onRequestPermission = { permissionLauncher.launch(mediaPermission) },
+                    onSwipeLeft = viewModel::swipeLeftTrash,
+                    onSwipeRight = viewModel::swipeRightKeep,
+                    onTriggerSwipe = { pendingSwipe = it },
+                    onUndo = viewModel::undoLastSwipe,
+                    onOpenTrashReview = { viewModel.setShowTrashReview(true) },
+                    onOpenSettings = { viewModel.setShowSettings(true) },
+                    onTapCard = { viewModel.setPreviewItem(it) },
+                    onSwitchToAllPhotos = { viewModel.setFilter(MediaFilter.ALL_PHOTOS) },
+                    onRestartSession = viewModel::restartSession,
+                )
+            }
+        }
+
+        // One UI floating toast
+        AnimatedVisibility(
+            visible = state.toastMessage != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 86.dp, start = 24.dp, end = 24.dp),
+        ) {
+            state.toastMessage?.let { msg ->
+                Box(
+                    modifier = Modifier
+                        .clip(OneUiShapes.Capsule)
+                        .background(OneUi.colors.toast)
+                        .padding(horizontal = 20.dp, vertical = 11.dp),
+                ) {
+                    Text(
+                        text = msg,
+                        style = OneUi.type.body,
+                        color = OneUi.colors.onToast,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+
+    if (state.showUpdateDialog) {
+        UpdateAvailableDialog(
+            updateState = state.updateState,
+            onDismiss = { viewModel.setShowUpdateDialog(false) },
+            onDownloadAndInstall = viewModel::downloadAndInstallUpdate,
+            onInstallReady = viewModel::installDownloadedApk,
+        )
+    }
+
+    state.previewItem?.let { item ->
+        ZoomablePreviewDialog(
+            item = item,
+            onDismiss = { viewModel.setPreviewItem(null) },
+        )
+    }
+}
+
+@Composable
+private fun MainSwipeContent(
+    state: SnapSwipeUiState,
+    hasPermission: Boolean,
+    hazeState: HazeState,
+    pendingSwipe: ProgrammaticSwipe?,
+    onPendingSwipeConsumed: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onSwipeLeft: () -> Unit,
+    onSwipeRight: () -> Unit,
+    onTriggerSwipe: (ProgrammaticSwipe) -> Unit,
+    onUndo: () -> Unit,
+    onOpenTrashReview: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onTapCard: (com.nessuno6.snapswipe.data.ScreenshotItem) -> Unit,
+    onSwitchToAllPhotos: () -> Unit,
+    onRestartSession: () -> Unit,
+) {
+    val c = OneUi.colors
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isCompactHeightOrWide = maxHeight < 500.dp || (maxWidth >= 600.dp && maxWidth > maxHeight)
+
+        // Content layer (hazeSource for floating glass chrome)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(hazeState),
+        ) {
+            when {
+                !hasPermission -> {
+                    PermissionEmptyCard(
+                        onRequestPermission = onRequestPermission,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+
+                state.isLoading -> {
+                    CircularProgressIndicator(
+                        color = c.accent,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+
+                state.items.isEmpty() -> {
+                    EmptyScreenshotsCard(
+                        filter = state.filter,
+                        onSwitchToAllPhotos = onSwitchToAllPhotos,
+                        onReload = onRestartSession,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+
+                state.isDone -> {
+                    SessionDoneCard(
+                        trashCount = state.trashQueue.size,
+                        trashBytes = state.trashSizeBytes,
+                        onOpenTrashReview = onOpenTrashReview,
+                        onRestart = onRestartSession,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+
+                else -> {
+                    val current = state.currentItem
+                    if (current != null) {
+                        if (isCompactHeightOrWide) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .statusBarsPadding()
+                                    .navigationBarsPadding()
+                                    .padding(top = 66.dp, bottom = 14.dp, start = 14.dp, end = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    SwipeCardDeck(
+                                        currentItem = current,
+                                        nextItem = state.nextItem,
+                                        pendingSwipe = pendingSwipe,
+                                        onPendingSwipeConsumed = onPendingSwipeConsumed,
+                                        onSwipeLeft = onSwipeLeft,
+                                        onSwipeRight = onSwipeRight,
+                                        onTapCard = onTapCard,
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .widthIn(max = 460.dp)
+                                            .fillMaxWidth(),
+                                    )
+                                }
+
+                                // Side floating vertical action capsule for landscape / foldable / tablet
+                                VerticalActionPill(
+                                    canUndo = state.canUndo,
+                                    hazeState = hazeState,
+                                    onTrash = { onTriggerSwipe(ProgrammaticSwipe.LEFT) },
+                                    onUndo = onUndo,
+                                    onKeep = { onTriggerSwipe(ProgrammaticSwipe.RIGHT) },
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .statusBarsPadding()
+                                    .navigationBarsPadding()
+                                    .padding(
+                                        top = 72.dp,
+                                        bottom = 90.dp,
+                                        start = OneUiDimens.PageMargin,
+                                        end = OneUiDimens.PageMargin,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                SwipeCardDeck(
+                                    currentItem = current,
+                                    nextItem = state.nextItem,
+                                    pendingSwipe = pendingSwipe,
+                                    onPendingSwipeConsumed = onPendingSwipeConsumed,
+                                    onSwipeLeft = onSwipeLeft,
+                                    onSwipeRight = onSwipeRight,
+                                    onTapCard = onTapCard,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .widthIn(max = 520.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Top floating glass bar (Two-island One UI 9 pattern)
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(
+                    top = OneUiDimens.TopPillTopOffset,
+                    start = OneUiDimens.TopPillEndMargin,
+                    end = OneUiDimens.TopPillEndMargin,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Left island: App title + progress counter
+            Row(
+                modifier = Modifier
+                    .height(OneUiDimens.TopPillHeight)
+                    .oneUiGlass(hazeState, OneUiShapes.Capsule)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.oui_ic_screen_capture),
+                    contentDescription = null,
+                    tint = c.accent,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = if (state.items.isNotEmpty() && !state.isDone) {
+                        "${state.currentIndex + 1} / ${state.items.size}"
+                    } else {
+                        state.filter.label
+                    },
+                    style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold),
+                    color = c.onSurface,
+                )
+            }
+
+            // Right island: Trash queue pill + Settings icon
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (state.trashQueue.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .height(OneUiDimens.TopPillHeight)
+                            .oneUiGlass(hazeState, OneUiShapes.Capsule)
+                            .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenTrashReview)
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_swipe_trash), // ONEUI-FALLBACK: delete
+                            contentDescription = "Review trash pile",
+                            tint = c.negative,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "${state.trashQueue.size} · ${formatBytes(state.trashSizeBytes)}",
+                            style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.negative,
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(OneUiDimens.TopPillHeight)
+                        .oneUiGlass(hazeState, OneUiShapes.Capsule)
+                        .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.oui_tw_ic_ab_setting_mtrl),
+                        contentDescription = "Settings",
+                        tint = c.onSurface,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+
+        // Bottom floating glass action capsule (portrait / tall windows)
+        if (!isCompactHeightOrWide && hasPermission && state.currentItem != null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 12.dp)
+                    .height(64.dp)
+                    .oneUiGlass(hazeState, OneUiShapes.Capsule)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ActionCircleButton(
+                    iconRes = R.drawable.ic_swipe_trash, // ONEUI-FALLBACK: delete
+                    contentDescription = "Swipe left to trash",
+                    tint = c.negative,
+                    containerColor = c.negative.copy(alpha = 0.14f),
+                    sizeDp = 50,
+                    onClick = { onTriggerSwipe(ProgrammaticSwipe.LEFT) },
+                )
+                ActionCircleButton(
+                    iconRes = R.drawable.ic_swipe_undo, // ONEUI-FALLBACK: undo
+                    contentDescription = "Undo last swipe",
+                    tint = if (state.canUndo) c.onSurface else c.onSurfaceTertiary,
+                    containerColor = c.surfaceContainer.copy(alpha = if (state.canUndo) 0.7f else 0.35f),
+                    enabled = state.canUndo,
+                    sizeDp = 44,
+                    onClick = onUndo,
+                )
+                ActionCircleButton(
+                    iconRes = R.drawable.ic_swipe_keep, // ONEUI-FALLBACK: check
+                    contentDescription = "Swipe right to keep",
+                    tint = c.positive,
+                    containerColor = c.positive.copy(alpha = 0.14f),
+                    sizeDp = 50,
+                    onClick = { onTriggerSwipe(ProgrammaticSwipe.RIGHT) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerticalActionPill(
+    canUndo: Boolean,
+    hazeState: HazeState,
+    onTrash: () -> Unit,
+    onUndo: () -> Unit,
+    onKeep: () -> Unit,
+) {
+    val c = OneUi.colors
+    Column(
+        modifier = Modifier
+            .width(64.dp)
+            .oneUiGlass(hazeState, OneUiShapes.Capsule)
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ActionCircleButton(
+            iconRes = R.drawable.ic_swipe_keep, // ONEUI-FALLBACK: check
+            contentDescription = "Swipe right to keep",
+            tint = c.positive,
+            containerColor = c.positive.copy(alpha = 0.14f),
+            sizeDp = 48,
+            onClick = onKeep,
+        )
+        ActionCircleButton(
+            iconRes = R.drawable.ic_swipe_undo, // ONEUI-FALLBACK: undo
+            contentDescription = "Undo last swipe",
+            tint = if (canUndo) c.onSurface else c.onSurfaceTertiary,
+            containerColor = c.surfaceContainer.copy(alpha = if (canUndo) 0.7f else 0.35f),
+            enabled = canUndo,
+            sizeDp = 42,
+            onClick = onUndo,
+        )
+        ActionCircleButton(
+            iconRes = R.drawable.ic_swipe_trash, // ONEUI-FALLBACK: delete
+            contentDescription = "Swipe left to trash",
+            tint = c.negative,
+            containerColor = c.negative.copy(alpha = 0.14f),
+            sizeDp = 48,
+            onClick = onTrash,
+        )
+    }
+}
+
+@Composable
+private fun ActionCircleButton(
+    iconRes: Int,
+    contentDescription: String,
+    tint: Color,
+    containerColor: Color,
+    sizeDp: Int,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(OneUiShapes.Capsule)
+            .background(containerColor)
+            .recoilClickable(
+                kind = RecoilKind.Button,
+                shape = OneUiShapes.Capsule,
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@Composable
+private fun PermissionEmptyCard(
+    onRequestPermission: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = OneUi.colors
+    Column(
+        modifier = modifier
+            .padding(horizontal = 24.dp)
+            .widthIn(max = 420.dp)
+            .clip(OneUiShapes.Card)
+            .background(c.surface)
+            .padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.oui_ic_screen_capture),
+            contentDescription = null,
+            tint = c.accent,
+            modifier = Modifier.size(48.dp),
+        )
+        Text(
+            text = "Access your screenshots",
+            style = OneUi.type.sectionHeader,
+            color = c.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = "SnapSwipe needs photo access to load your screenshots. Nothing is uploaded — everything stays on your device.",
+            style = OneUi.type.body,
+            color = c.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .clip(OneUiShapes.Capsule)
+                .background(c.accent)
+                .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onRequestPermission)
+                .padding(horizontal = 28.dp, vertical = 14.dp),
+        ) {
+            Text(
+                text = "Allow access",
+                style = OneUi.type.button,
+                color = Color.White,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyScreenshotsCard(
+    filter: MediaFilter,
+    onSwitchToAllPhotos: () -> Unit,
+    onReload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = OneUi.colors
+    Column(
+        modifier = modifier
+            .padding(horizontal = 24.dp)
+            .widthIn(max = 420.dp)
+            .clip(OneUiShapes.Card)
+            .background(c.surface)
+            .padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.oui_ic_screen_capture),
+            contentDescription = null,
+            tint = c.onSurfaceTertiary,
+            modifier = Modifier.size(48.dp),
+        )
+        Text(
+            text = if (filter == MediaFilter.SCREENSHOTS) "No screenshots found" else "No photos found",
+            style = OneUi.type.sectionHeader,
+            color = c.onSurface,
+        )
+        Text(
+            text = if (filter == MediaFilter.SCREENSHOTS) {
+                "Your Screenshots folder is clean! You can also switch to All photos."
+            } else {
+                "No images were found in your gallery."
+            },
+            style = OneUi.type.body,
+            color = c.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (filter == MediaFilter.SCREENSHOTS) {
+                Box(
+                    modifier = Modifier
+                        .clip(OneUiShapes.Capsule)
+                        .background(c.accent)
+                        .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onSwitchToAllPhotos)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                ) {
+                    Text(text = "Browse all photos", style = OneUi.type.button, color = Color.White)
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .clip(OneUiShapes.Capsule)
+                    .background(c.surfaceContainer)
+                    .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onReload)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                Text(text = "Refresh", style = OneUi.type.button, color = c.onSurface)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionDoneCard(
+    trashCount: Int,
+    trashBytes: Long,
+    onOpenTrashReview: () -> Unit,
+    onRestart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = OneUi.colors
+    Column(
+        modifier = modifier
+            .padding(horizontal = 24.dp)
+            .widthIn(max = 420.dp)
+            .clip(OneUiShapes.Card)
+            .background(c.surface)
+            .padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_swipe_keep), // ONEUI-FALLBACK: check
+            contentDescription = null,
+            tint = c.positive,
+            modifier = Modifier.size(48.dp),
+        )
+        Text(
+            text = "All caught up!",
+            style = OneUi.type.sectionHeader,
+            color = c.onSurface,
+        )
+        Text(
+            text = if (trashCount > 0) {
+                "$trashCount screenshots (${formatBytes(trashBytes)}) are queued for Trash."
+            } else {
+                "You reviewed every screenshot in this session."
+            },
+            style = OneUi.type.body,
+            color = c.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (trashCount > 0) {
+            Box(
+                modifier = Modifier
+                    .clip(OneUiShapes.Capsule)
+                    .background(c.negative)
+                    .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenTrashReview)
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    text = "Review & Trash ($trashCount)",
+                    style = OneUi.type.button,
+                    color = Color.White,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .clip(OneUiShapes.Capsule)
+                .background(c.surfaceContainer)
+                .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onRestart)
+                .padding(horizontal = 22.dp, vertical = 12.dp),
+        ) {
+            Text(text = "Start over", style = OneUi.type.button, color = c.onSurface)
+        }
+    }
+}
