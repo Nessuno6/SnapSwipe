@@ -18,13 +18,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -34,9 +37,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import com.nessuno6.snapswipe.R
 import com.nessuno6.snapswipe.data.ScreenshotItem
 import com.nessuno6.snapswipe.data.formatBytes
+import com.nessuno6.snapswipe.ui.oneui.AppIcons
 import com.nessuno6.snapswipe.ui.oneui.OneUi
 import com.nessuno6.snapswipe.ui.oneui.OneUiBottomEdgeVeil
 import com.nessuno6.snapswipe.ui.oneui.OneUiDimens
@@ -57,6 +60,8 @@ fun TrashReviewScreen(
     onConfirmTrash: () -> Unit,
 ) {
     val c = OneUi.colors
+    val cs = MaterialTheme.colorScheme
+    val isM3E = c.isM3Expressive
     val hazeState = remember { HazeState() }
     val totalSize = remember(trashQueue) { formatBytes(trashQueue.sumOf { it.sizeBytes }) }
 
@@ -75,7 +80,7 @@ fun TrashReviewScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_swipe_trash), // ONEUI-FALLBACK: delete
+                    painter = painterResource(AppIcons.trash()),
                     contentDescription = null,
                     tint = c.onSurfaceTertiary,
                     modifier = Modifier.size(56.dp),
@@ -88,7 +93,7 @@ fun TrashReviewScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Swipe left on screenshots to queue them here.",
+                    text = "Swipe left on items to queue them here.",
                     style = OneUi.type.body,
                     color = c.onSurfaceVariant,
                 )
@@ -100,13 +105,13 @@ fun TrashReviewScreen(
                     .fillMaxSize()
                     .hazeSource(hazeState),
                 contentPadding = PaddingValues(
-                    start = OneUiDimens.PageMargin,
-                    end = OneUiDimens.PageMargin,
+                    start = if (isM3E) 14.dp else OneUiDimens.PageMargin,
+                    end = if (isM3E) 14.dp else OneUiDimens.PageMargin,
                     top = 96.dp,
-                    bottom = 140.dp,
+                    bottom = 148.dp,
                 ),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(trashQueue, key = { it.id }) { item ->
                     TrashGridTile(
@@ -117,10 +122,12 @@ fun TrashReviewScreen(
             }
         }
 
-        OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
-        OneUiBottomEdgeVeil(hazeState, Modifier.align(Alignment.BottomCenter))
+        if (!isM3E) {
+            OneUiTopEdgeVeil(hazeState, Modifier.align(Alignment.TopCenter))
+            OneUiBottomEdgeVeil(hazeState, Modifier.align(Alignment.BottomCenter))
+        }
 
-        // Top floating glass bar
+        // Top bar
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -128,96 +135,155 @@ fun TrashReviewScreen(
                 .statusBarsPadding()
                 .padding(
                     top = OneUiDimens.TopPillTopOffset,
-                    start = OneUiDimens.TopPillEndMargin,
-                    end = OneUiDimens.TopPillEndMargin,
+                    start = if (isM3E) 14.dp else OneUiDimens.TopPillEndMargin,
+                    end = if (isM3E) 14.dp else OneUiDimens.TopPillEndMargin,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                modifier = Modifier
-                    .height(OneUiDimens.TopPillHeight)
-                    .oneUiGlass(hazeState, OneUiShapes.Capsule)
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(OneUiDimens.ActionSlot)
-                        .clip(OneUiShapes.Capsule)
-                        .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onBack),
-                    contentAlignment = Alignment.Center,
+            if (isM3E) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_swipe_back), // ONEUI-FALLBACK: arrow_back_ios_new
-                        contentDescription = "Back",
-                        tint = c.onSurface,
-                        modifier = Modifier.size(22.dp),
+                    val backShape = RoundedCornerShape(18.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(backShape)
+                            .background(cs.surfaceContainerHigh)
+                            .recoilClickable(RecoilKind.Button, backShape, onClick = onBack),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(AppIcons.back()),
+                            contentDescription = "Back",
+                            tint = cs.onSurface,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Text(
+                        text = "Trash pile (${trashQueue.size})",
+                        style = OneUi.type.toolbarTitle,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = "Trash pile (${trashQueue.size})",
-                    style = OneUi.type.subpageTitle,
-                    color = c.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 4.dp, end = 14.dp),
-                )
-            }
 
-            if (trashQueue.isNotEmpty()) {
-                Box(
+                if (trashQueue.isNotEmpty()) {
+                    val restoreShape = RoundedCornerShape(18.dp)
+                    Box(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .clip(restoreShape)
+                            .background(cs.secondaryContainer)
+                            .recoilClickable(RecoilKind.Button, restoreShape, onClick = onRestoreAll)
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Restore all",
+                            style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSecondaryContainer,
+                        )
+                    }
+                }
+            } else {
+                Row(
                     modifier = Modifier
                         .height(OneUiDimens.TopPillHeight)
                         .oneUiGlass(hazeState, OneUiShapes.Capsule)
-                        .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onRestoreAll)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(OneUiDimens.ActionSlot)
+                            .clip(OneUiShapes.Capsule)
+                            .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onBack),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(AppIcons.back()),
+                            contentDescription = "Back",
+                            tint = c.onSurface,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                     Text(
-                        text = "Restore all",
-                        style = OneUi.type.chip,
-                        color = c.accent,
+                        text = "Trash pile (${trashQueue.size})",
+                        style = OneUi.type.subpageTitle,
+                        color = c.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 4.dp, end = 14.dp),
                     )
+                }
+
+                if (trashQueue.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .height(OneUiDimens.TopPillHeight)
+                            .oneUiGlass(hazeState, OneUiShapes.Capsule)
+                            .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onRestoreAll)
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Restore all",
+                            style = OneUi.type.chip,
+                            color = c.accent,
+                        )
+                    }
                 }
             }
         }
 
-        // Bottom floating confirm pill
+        // Bottom confirm bar
         if (trashQueue.isNotEmpty()) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 12.dp, start = 16.dp, end = 16.dp),
+                    .padding(bottom = 14.dp, start = 16.dp, end = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "Tap any screenshot to restore · Frees $totalSize",
-                    style = OneUi.type.caption,
-                    color = c.onSurfaceVariant,
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isM3E) cs.surfaceContainerHighest else Color.Transparent)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = "Tap any item to restore · Frees $totalSize",
+                        style = OneUi.type.caption.copy(fontWeight = FontWeight.Medium),
+                        color = if (isM3E) cs.onSurfaceVariant else c.onSurfaceVariant,
+                    )
+                }
+                val confirmShape = if (isM3E) RoundedCornerShape(22.dp) else OneUiShapes.Capsule
                 Row(
                     modifier = Modifier
-                        .height(54.dp)
-                        .clip(OneUiShapes.Capsule)
-                        .background(c.negative)
-                        .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onConfirmTrash)
+                        .height(if (isM3E) 58.dp else 54.dp)
+                        .then(if (isM3E) Modifier.shadow(6.dp, confirmShape, clip = false) else Modifier)
+                        .clip(confirmShape)
+                        .background(if (isM3E) cs.error else c.negative)
+                        .recoilClickable(RecoilKind.Button, confirmShape, onClick = onConfirmTrash)
                         .padding(horizontal = 28.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_swipe_trash), // ONEUI-FALLBACK: delete
+                        painter = painterResource(AppIcons.trash()),
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
+                        tint = if (isM3E) cs.onError else Color.White,
+                        modifier = Modifier.size(21.dp),
                     )
                     Text(
                         text = "Move ${trashQueue.size} to Trash",
                         style = OneUi.type.button,
-                        color = Color.White,
+                        color = if (isM3E) cs.onError else Color.White,
                     )
                 }
             }
@@ -231,14 +297,17 @@ private fun TrashGridTile(
     onRestore: () -> Unit,
 ) {
     val c = OneUi.colors
+    val cs = MaterialTheme.colorScheme
+    val isM3E = c.isM3Expressive
     val context = LocalContext.current
+    val tileShape = if (isM3E) RoundedCornerShape(22.dp) else OneUiShapes.TileSmall
 
     Box(
         modifier = Modifier
             .aspectRatio(0.75f)
-            .clip(OneUiShapes.TileSmall)
+            .clip(tileShape)
             .background(c.surface)
-            .recoilClickable(RecoilKind.Card, OneUiShapes.TileSmall, onClick = onRestore),
+            .recoilClickable(RecoilKind.Card, tileShape, onClick = onRestore),
     ) {
         AsyncImage(
             model = remember(item.uri) {
@@ -253,17 +322,17 @@ private fun TrashGridTile(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(6.dp)
-                .size(28.dp)
-                .clip(OneUiShapes.Capsule)
-                .background(Color.Black.copy(alpha = 0.58f)),
+                .padding(8.dp)
+                .size(30.dp)
+                .clip(if (isM3E) RoundedCornerShape(11.dp) else OneUiShapes.Capsule)
+                .background(if (isM3E) cs.secondaryContainer.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.58f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_swipe_restore), // ONEUI-FALLBACK: restore_from_trash
+                painter = painterResource(AppIcons.restore()),
                 contentDescription = "Restore",
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
+                tint = if (isM3E) cs.onSecondaryContainer else Color.White,
+                modifier = Modifier.size(17.dp),
             )
         }
 
@@ -271,9 +340,9 @@ private fun TrashGridTile(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(6.dp)
-                .clip(OneUiShapes.Capsule)
-                .background(Color.Black.copy(alpha = 0.62f))
+                .padding(8.dp)
+                .clip(if (isM3E) RoundedCornerShape(10.dp) else OneUiShapes.Capsule)
+                .background(Color.Black.copy(alpha = 0.65f))
                 .padding(horizontal = 8.dp, vertical = 3.dp),
         ) {
             Text(

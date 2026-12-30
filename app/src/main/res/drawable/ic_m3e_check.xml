@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M3E Material Symbols Rounded check -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.55,18C9.27,18 9,17.89 8.79,17.68L4.29,13.18C3.9,12.79 3.9,12.16 4.29,11.77C4.68,11.38 5.31,11.38 5.7,11.77L9.55,15.62L18.3,6.87C18.69,6.48 19.32,6.48 19.71,6.87C20.1,7.26 20.1,7.89 19.71,8.28L10.31,17.68C10.1,17.89 9.83,18 9.55,18Z" />
+</vector>

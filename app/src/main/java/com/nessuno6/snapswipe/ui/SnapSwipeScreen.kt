@@ -10,6 +10,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -29,8 +32,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,17 +49,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.nessuno6.snapswipe.R
 import com.nessuno6.snapswipe.data.FolderSelection
+import com.nessuno6.snapswipe.data.SortOrder
 import com.nessuno6.snapswipe.data.formatBytes
+import com.nessuno6.snapswipe.ui.oneui.AppIcons
 import com.nessuno6.snapswipe.ui.oneui.OneUi
 import com.nessuno6.snapswipe.ui.oneui.OneUiDimens
 import com.nessuno6.snapswipe.ui.oneui.OneUiShapes
@@ -131,7 +141,7 @@ fun SnapSwipeScreen(
                 if (deleted.isNotEmpty()) {
                     viewModel.onTrashConfirmed(deleted)
                 } else {
-                    viewModel.showToast("Could not delete selected screenshots")
+                    viewModel.showToast("Could not delete selected items")
                 }
             }
         }
@@ -208,7 +218,7 @@ fun SnapSwipeScreen(
             }
         }
 
-        // One UI floating toast
+        // Floating toast
         AnimatedVisibility(
             visible = state.toastMessage != null,
             enter = fadeIn(),
@@ -216,14 +226,14 @@ fun SnapSwipeScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 86.dp, start = 24.dp, end = 24.dp),
+                .padding(bottom = 96.dp, start = 24.dp, end = 24.dp),
         ) {
             state.toastMessage?.let { msg ->
                 Box(
                     modifier = Modifier
-                        .clip(OneUiShapes.Capsule)
+                        .clip(if (OneUi.colors.isM3Expressive) RoundedCornerShape(20.dp) else OneUiShapes.Capsule)
                         .background(OneUi.colors.toast)
-                        .padding(horizontal = 20.dp, vertical = 11.dp),
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
                     Text(
                         text = msg,
@@ -273,11 +283,22 @@ private fun MainSwipeContent(
     onRestartSession: () -> Unit,
 ) {
     val c = OneUi.colors
+    val cs = MaterialTheme.colorScheme
+    val isM3E = c.isM3Expressive
+
+    val targetProgress = if (state.items.isNotEmpty()) {
+        (state.currentIndex.toFloat() / state.items.size.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "deckProgress",
+    )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isCompactHeightOrWide = maxHeight < 500.dp || (maxWidth >= 600.dp && maxWidth > maxHeight)
 
-        // Content layer (hazeSource for floating glass chrome)
+        // Content layer (hazeSource for One UI floating glass chrome)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -326,7 +347,12 @@ private fun MainSwipeContent(
                                     .fillMaxSize()
                                     .statusBarsPadding()
                                     .navigationBarsPadding()
-                                    .padding(top = 66.dp, bottom = 14.dp, start = 14.dp, end = 14.dp),
+                                    .padding(
+                                        top = if (isM3E) 76.dp else 66.dp,
+                                        bottom = 14.dp,
+                                        start = 14.dp,
+                                        end = 14.dp,
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
@@ -351,7 +377,6 @@ private fun MainSwipeContent(
                                     )
                                 }
 
-                                // Side floating vertical action capsule for landscape / foldable / tablet
                                 VerticalActionPill(
                                     canUndo = state.canUndo,
                                     hazeState = hazeState,
@@ -367,10 +392,10 @@ private fun MainSwipeContent(
                                     .statusBarsPadding()
                                     .navigationBarsPadding()
                                     .padding(
-                                        top = 72.dp,
-                                        bottom = 90.dp,
-                                        start = OneUiDimens.PageMargin,
-                                        end = OneUiDimens.PageMargin,
+                                        top = if (isM3E) 84.dp else 72.dp,
+                                        bottom = if (isM3E) 100.dp else 90.dp,
+                                        start = if (isM3E) 14.dp else OneUiDimens.PageMargin,
+                                        end = if (isM3E) 14.dp else OneUiDimens.PageMargin,
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -393,8 +418,8 @@ private fun MainSwipeContent(
             }
         }
 
-        // Top floating glass bar (Two-island One UI 9 pattern)
-        Row(
+        // Top Bar (M3E Expressive Tonal Bar vs One UI 9 Two-Island Glass Bar)
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -404,123 +429,297 @@ private fun MainSwipeContent(
                     start = OneUiDimens.TopPillEndMargin,
                     end = OneUiDimens.TopPillEndMargin,
                 ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Left island: Folder label + progress counter
             Row(
-                modifier = Modifier
-                    .height(OneUiDimens.TopPillHeight)
-                    .widthIn(max = 210.dp)
-                    .oneUiGlass(hazeState, OneUiShapes.Capsule)
-                    .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenSettings)
-                    .padding(horizontal = 14.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.oui_ic_screen_capture),
-                    contentDescription = null,
-                    tint = c.accent,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(
-                    text = if (state.items.isNotEmpty() && !state.isDone) {
-                        "${state.folderSelection.label} · ${state.currentIndex + 1}/${state.items.size}"
-                    } else {
-                        state.folderSelection.label
-                    },
-                    style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold),
-                    color = c.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            // Right island: Trash queue pill + Settings icon
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (state.trashQueue.isNotEmpty()) {
+                if (isM3E) {
+                    // M3E Expressive Folder Filter Chip + Counter Badge
+                    val chipShape = RoundedCornerShape(18.dp)
+                    Row(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .widthIn(max = 228.dp)
+                            .clip(chipShape)
+                            .background(cs.secondaryContainer)
+                            .recoilClickable(RecoilKind.Button, chipShape, onClick = onOpenSettings)
+                            .padding(start = 12.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (state.sortOrder == SortOrder.RANDOM) AppIcons.shuffle() else AppIcons.folder()
+                            ),
+                            contentDescription = null,
+                            tint = cs.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = state.folderSelection.label,
+                            style = OneUi.type.chip.copy(fontWeight = FontWeight.Bold),
+                            color = cs.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (state.items.isNotEmpty() && !state.isDone) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(cs.primary)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = "${state.currentIndex + 1}/${state.items.size}",
+                                    style = OneUi.type.caption.copy(fontWeight = FontWeight.Bold),
+                                    color = cs.onPrimary,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // One UI 9 Glass Pill
                     Row(
                         modifier = Modifier
                             .height(OneUiDimens.TopPillHeight)
+                            .widthIn(max = 210.dp)
                             .oneUiGlass(hazeState, OneUiShapes.Capsule)
-                            .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenTrashReview)
+                            .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenSettings)
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_swipe_trash), // ONEUI-FALLBACK: delete
-                            contentDescription = "Review trash pile",
-                            tint = c.negative,
-                            modifier = Modifier.size(18.dp),
+                            painter = painterResource(AppIcons.folder()),
+                            contentDescription = null,
+                            tint = c.accent,
+                            modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = "${state.trashQueue.size} · ${formatBytes(state.trashSizeBytes)}",
+                            text = if (state.items.isNotEmpty() && !state.isDone) {
+                                "${state.folderSelection.label} · ${state.currentIndex + 1}/${state.items.size}"
+                            } else {
+                                state.folderSelection.label
+                            },
                             style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold),
-                            color = c.negative,
+                            color = c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(OneUiDimens.TopPillHeight)
-                        .oneUiGlass(hazeState, OneUiShapes.Capsule)
-                        .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenSettings),
-                    contentAlignment = Alignment.Center,
+                // Right actions: Trash pile chip + Settings button
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.oui_tw_ic_ab_setting_mtrl),
-                        contentDescription = "Settings",
-                        tint = c.onSurface,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    if (state.trashQueue.isNotEmpty()) {
+                        if (isM3E) {
+                            val trashShape = RoundedCornerShape(18.dp)
+                            Row(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(trashShape)
+                                    .background(cs.errorContainer)
+                                    .recoilClickable(RecoilKind.Button, trashShape, onClick = onOpenTrashReview)
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(AppIcons.trash()),
+                                    contentDescription = "Review trash pile",
+                                    tint = cs.onErrorContainer,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                                Text(
+                                    text = "${state.trashQueue.size} · ${formatBytes(state.trashSizeBytes)}",
+                                    style = OneUi.type.chip.copy(fontWeight = FontWeight.Bold),
+                                    color = cs.onErrorContainer,
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .height(OneUiDimens.TopPillHeight)
+                                    .oneUiGlass(hazeState, OneUiShapes.Capsule)
+                                    .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenTrashReview)
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(AppIcons.trash()),
+                                    contentDescription = "Review trash pile",
+                                    tint = c.negative,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "${state.trashQueue.size} · ${formatBytes(state.trashSizeBytes)}",
+                                    style = OneUi.type.chip.copy(fontWeight = FontWeight.SemiBold),
+                                    color = c.negative,
+                                )
+                            }
+                        }
+                    }
+
+                    if (isM3E) {
+                        val settingsShape = RoundedCornerShape(18.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(settingsShape)
+                                .background(cs.surfaceContainerHigh)
+                                .recoilClickable(RecoilKind.Button, settingsShape, onClick = onOpenSettings),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(AppIcons.settings()),
+                                contentDescription = "Settings",
+                                tint = cs.onSurface,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(OneUiDimens.TopPillHeight)
+                                .oneUiGlass(hazeState, OneUiShapes.Capsule)
+                                .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenSettings),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(AppIcons.settings()),
+                                contentDescription = "Settings",
+                                tint = c.onSurface,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                 }
+            }
+
+            // M3E Expressive thick rounded progress bar
+            if (isM3E && hasPermission && state.items.isNotEmpty() && !state.isDone) {
+                LinearProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(OneUiShapes.Capsule),
+                    color = cs.primary,
+                    trackColor = cs.surfaceContainerHighest,
+                )
             }
         }
 
-        // Bottom floating glass action capsule (portrait / tall windows)
+        // Bottom Floating Action Bar (portrait / tall windows)
         if (!isCompactHeightOrWide && hasPermission && state.currentItem != null) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 12.dp)
-                    .height(64.dp)
-                    .oneUiGlass(hazeState, OneUiShapes.Capsule)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ActionCircleButton(
-                    iconRes = R.drawable.ic_swipe_trash, // ONEUI-FALLBACK: delete
-                    contentDescription = "Swipe left to trash",
-                    tint = c.negative,
-                    containerColor = c.negative.copy(alpha = 0.14f),
-                    sizeDp = 50,
-                    onClick = { onTriggerSwipe(ProgrammaticSwipe.LEFT) },
-                )
-                ActionCircleButton(
-                    iconRes = R.drawable.ic_swipe_undo, // ONEUI-FALLBACK: undo
-                    contentDescription = "Undo last swipe",
-                    tint = if (state.canUndo) c.onSurface else c.onSurfaceTertiary,
-                    containerColor = c.surfaceContainer.copy(alpha = if (state.canUndo) 0.7f else 0.35f),
-                    enabled = state.canUndo,
-                    sizeDp = 44,
-                    onClick = onUndo,
-                )
-                ActionCircleButton(
-                    iconRes = R.drawable.ic_swipe_keep, // ONEUI-FALLBACK: check
-                    contentDescription = "Swipe right to keep",
-                    tint = c.positive,
-                    containerColor = c.positive.copy(alpha = 0.14f),
-                    sizeDp = 50,
-                    onClick = { onTriggerSwipe(ProgrammaticSwipe.RIGHT) },
-                )
+            if (isM3E) {
+                // M3E Expressive Asymmetric Floating Toolbar
+                val toolbarShape = RoundedCornerShape(32.dp)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 14.dp)
+                        .height(72.dp)
+                        .shadow(
+                            elevation = if (c.isDark) 4.dp else 8.dp,
+                            shape = toolbarShape,
+                            clip = false,
+                        )
+                        .clip(toolbarShape)
+                        .background(cs.surfaceContainerHighest)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ExpressiveActionButton(
+                        iconRes = AppIcons.trash(),
+                        contentDescription = "Swipe left to trash",
+                        tint = cs.onErrorContainer,
+                        containerColor = cs.errorContainer,
+                        width = 66.dp,
+                        height = 54.dp,
+                        shape = RoundedCornerShape(22.dp),
+                        iconSize = 26.dp,
+                        onClick = { onTriggerSwipe(ProgrammaticSwipe.LEFT) },
+                    )
+                    ExpressiveActionButton(
+                        iconRes = AppIcons.undo(),
+                        contentDescription = "Undo last swipe",
+                        tint = if (state.canUndo) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                        containerColor = cs.surfaceContainerLow,
+                        width = 48.dp,
+                        height = 48.dp,
+                        shape = OneUiShapes.Capsule,
+                        iconSize = 22.dp,
+                        enabled = state.canUndo,
+                        onClick = onUndo,
+                    )
+                    ExpressiveActionButton(
+                        iconRes = AppIcons.keep(),
+                        contentDescription = "Swipe right to like",
+                        tint = cs.onPrimary,
+                        containerColor = cs.primary,
+                        width = 86.dp,
+                        height = 54.dp,
+                        shape = OneUiShapes.Capsule,
+                        iconSize = 26.dp,
+                        onClick = { onTriggerSwipe(ProgrammaticSwipe.RIGHT) },
+                    )
+                }
+            } else {
+                // One UI 9 Floating Glass Capsule
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 12.dp)
+                        .height(64.dp)
+                        .oneUiGlass(hazeState, OneUiShapes.Capsule)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ExpressiveActionButton(
+                        iconRes = AppIcons.trash(),
+                        contentDescription = "Swipe left to trash",
+                        tint = c.negative,
+                        containerColor = c.negative.copy(alpha = 0.14f),
+                        width = 50.dp,
+                        height = 50.dp,
+                        shape = OneUiShapes.Capsule,
+                        onClick = { onTriggerSwipe(ProgrammaticSwipe.LEFT) },
+                    )
+                    ExpressiveActionButton(
+                        iconRes = AppIcons.undo(),
+                        contentDescription = "Undo last swipe",
+                        tint = if (state.canUndo) c.onSurface else c.onSurfaceTertiary,
+                        containerColor = c.surfaceContainer.copy(alpha = if (state.canUndo) 0.7f else 0.35f),
+                        width = 44.dp,
+                        height = 44.dp,
+                        shape = OneUiShapes.Capsule,
+                        enabled = state.canUndo,
+                        onClick = onUndo,
+                    )
+                    ExpressiveActionButton(
+                        iconRes = AppIcons.keep(),
+                        contentDescription = "Swipe right to keep",
+                        tint = c.positive,
+                        containerColor = c.positive.copy(alpha = 0.14f),
+                        width = 50.dp,
+                        height = 50.dp,
+                        shape = OneUiShapes.Capsule,
+                        onClick = { onTriggerSwipe(ProgrammaticSwipe.RIGHT) },
+                    )
+                }
             }
         }
     }
@@ -535,60 +734,122 @@ private fun VerticalActionPill(
     onKeep: () -> Unit,
 ) {
     val c = OneUi.colors
-    Column(
-        modifier = Modifier
-            .width(64.dp)
-            .oneUiGlass(hazeState, OneUiShapes.Capsule)
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ActionCircleButton(
-            iconRes = R.drawable.ic_swipe_keep, // ONEUI-FALLBACK: check
-            contentDescription = "Swipe right to keep",
-            tint = c.positive,
-            containerColor = c.positive.copy(alpha = 0.14f),
-            sizeDp = 48,
-            onClick = onKeep,
-        )
-        ActionCircleButton(
-            iconRes = R.drawable.ic_swipe_undo, // ONEUI-FALLBACK: undo
-            contentDescription = "Undo last swipe",
-            tint = if (canUndo) c.onSurface else c.onSurfaceTertiary,
-            containerColor = c.surfaceContainer.copy(alpha = if (canUndo) 0.7f else 0.35f),
-            enabled = canUndo,
-            sizeDp = 42,
-            onClick = onUndo,
-        )
-        ActionCircleButton(
-            iconRes = R.drawable.ic_swipe_trash, // ONEUI-FALLBACK: delete
-            contentDescription = "Swipe left to trash",
-            tint = c.negative,
-            containerColor = c.negative.copy(alpha = 0.14f),
-            sizeDp = 48,
-            onClick = onTrash,
-        )
+    val cs = MaterialTheme.colorScheme
+    val isM3E = c.isM3Expressive
+
+    if (isM3E) {
+        val shape = RoundedCornerShape(30.dp)
+        Column(
+            modifier = Modifier
+                .width(72.dp)
+                .shadow(if (c.isDark) 4.dp else 8.dp, shape, clip = false)
+                .clip(shape)
+                .background(cs.surfaceContainerHighest)
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExpressiveActionButton(
+                iconRes = AppIcons.keep(),
+                contentDescription = "Swipe right to like",
+                tint = cs.onPrimary,
+                containerColor = cs.primary,
+                width = 54.dp,
+                height = 64.dp,
+                shape = OneUiShapes.Capsule,
+                iconSize = 24.dp,
+                onClick = onKeep,
+            )
+            ExpressiveActionButton(
+                iconRes = AppIcons.undo(),
+                contentDescription = "Undo last swipe",
+                tint = if (canUndo) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                containerColor = cs.surfaceContainerLow,
+                width = 46.dp,
+                height = 46.dp,
+                shape = OneUiShapes.Capsule,
+                iconSize = 20.dp,
+                enabled = canUndo,
+                onClick = onUndo,
+            )
+            ExpressiveActionButton(
+                iconRes = AppIcons.trash(),
+                contentDescription = "Swipe left to trash",
+                tint = cs.onErrorContainer,
+                containerColor = cs.errorContainer,
+                width = 54.dp,
+                height = 54.dp,
+                shape = RoundedCornerShape(20.dp),
+                iconSize = 24.dp,
+                onClick = onTrash,
+            )
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .width(64.dp)
+                .oneUiGlass(hazeState, OneUiShapes.Capsule)
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ExpressiveActionButton(
+                iconRes = AppIcons.keep(),
+                contentDescription = "Swipe right to keep",
+                tint = c.positive,
+                containerColor = c.positive.copy(alpha = 0.14f),
+                width = 48.dp,
+                height = 48.dp,
+                shape = OneUiShapes.Capsule,
+                onClick = onKeep,
+            )
+            ExpressiveActionButton(
+                iconRes = AppIcons.undo(),
+                contentDescription = "Undo last swipe",
+                tint = if (canUndo) c.onSurface else c.onSurfaceTertiary,
+                containerColor = c.surfaceContainer.copy(alpha = if (canUndo) 0.7f else 0.35f),
+                width = 42.dp,
+                height = 42.dp,
+                shape = OneUiShapes.Capsule,
+                enabled = canUndo,
+                onClick = onUndo,
+            )
+            ExpressiveActionButton(
+                iconRes = AppIcons.trash(),
+                contentDescription = "Swipe left to trash",
+                tint = c.negative,
+                containerColor = c.negative.copy(alpha = 0.14f),
+                width = 48.dp,
+                height = 48.dp,
+                shape = OneUiShapes.Capsule,
+                onClick = onTrash,
+            )
+        }
     }
 }
 
 @Composable
-private fun ActionCircleButton(
+private fun ExpressiveActionButton(
     iconRes: Int,
     contentDescription: String,
     tint: Color,
     containerColor: Color,
-    sizeDp: Int,
+    width: Dp,
+    height: Dp,
+    shape: Shape,
+    iconSize: Dp = 24.dp,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
-            .size(sizeDp.dp)
-            .clip(OneUiShapes.Capsule)
+            .width(width)
+            .height(height)
+            .clip(shape)
             .background(containerColor)
             .recoilClickable(
                 kind = RecoilKind.Button,
-                shape = OneUiShapes.Capsule,
+                shape = shape,
                 enabled = enabled,
                 onClick = onClick,
             ),
@@ -598,7 +859,34 @@ private fun ActionCircleButton(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
+private fun HeroBadgeIcon(iconRes: Int, tint: Color, containerColor: Color) {
+    if (OneUi.colors.isM3Expressive) {
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(containerColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(34.dp),
+            )
+        }
+    } else {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(48.dp),
         )
     }
 }
@@ -609,21 +897,23 @@ private fun PermissionEmptyCard(
     modifier: Modifier = Modifier,
 ) {
     val c = OneUi.colors
+    val cs = MaterialTheme.colorScheme
+    val cardShape = if (c.isM3Expressive) RoundedCornerShape(32.dp) else OneUiShapes.Card
+
     Column(
         modifier = modifier
             .padding(horizontal = 24.dp)
             .widthIn(max = 420.dp)
-            .clip(OneUiShapes.Card)
+            .clip(cardShape)
             .background(c.surface)
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.oui_ic_screen_capture),
-            contentDescription = null,
-            tint = c.accent,
-            modifier = Modifier.size(48.dp),
+        HeroBadgeIcon(
+            iconRes = AppIcons.folder(),
+            tint = if (c.isM3Expressive) cs.onPrimaryContainer else c.accent,
+            containerColor = cs.primaryContainer,
         )
         Text(
             text = "Access your screenshots",
@@ -632,7 +922,7 @@ private fun PermissionEmptyCard(
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "SnapSwipe needs photo access to load your screenshots. Nothing is uploaded — everything stays on your device.",
+            text = "SnapSwipe needs photo access to load your screenshots and folders. Everything stays 100% on your device.",
             style = OneUi.type.body,
             color = c.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -641,14 +931,14 @@ private fun PermissionEmptyCard(
         Box(
             modifier = Modifier
                 .clip(OneUiShapes.Capsule)
-                .background(c.accent)
+                .background(if (c.isM3Expressive) cs.primary else c.accent)
                 .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onRequestPermission)
                 .padding(horizontal = 28.dp, vertical = 14.dp),
         ) {
             Text(
                 text = "Allow access",
                 style = OneUi.type.button,
-                color = Color.White,
+                color = if (c.isM3Expressive) cs.onPrimary else Color.White,
             )
         }
     }
@@ -662,21 +952,23 @@ private fun EmptyScreenshotsCard(
     modifier: Modifier = Modifier,
 ) {
     val c = OneUi.colors
+    val cs = MaterialTheme.colorScheme
+    val cardShape = if (c.isM3Expressive) RoundedCornerShape(32.dp) else OneUiShapes.Card
+
     Column(
         modifier = modifier
             .padding(horizontal = 24.dp)
             .widthIn(max = 420.dp)
-            .clip(OneUiShapes.Card)
+            .clip(cardShape)
             .background(c.surface)
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.oui_ic_screen_capture),
-            contentDescription = null,
-            tint = c.onSurfaceTertiary,
-            modifier = Modifier.size(48.dp),
+        HeroBadgeIcon(
+            iconRes = AppIcons.folder(),
+            tint = if (c.isM3Expressive) cs.onSecondaryContainer else c.onSurfaceTertiary,
+            containerColor = cs.secondaryContainer,
         )
         Text(
             text = "No images in ${folderSelection.label}",
@@ -686,7 +978,7 @@ private fun EmptyScreenshotsCard(
         )
         Text(
             text = if (folderSelection != FolderSelection.AllPhotos) {
-                "This folder is clean! You can switch to another folder in Settings or browse all photos."
+                "This folder is clean! Switch to another folder in Settings or browse all photos."
             } else {
                 "No images were found in your gallery."
             },
@@ -699,21 +991,29 @@ private fun EmptyScreenshotsCard(
                 Box(
                     modifier = Modifier
                         .clip(OneUiShapes.Capsule)
-                        .background(c.accent)
+                        .background(if (c.isM3Expressive) cs.primary else c.accent)
                         .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onSwitchToAllPhotos)
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
-                    Text(text = "Browse all photos", style = OneUi.type.button, color = Color.White)
+                    Text(
+                        text = "Browse all photos",
+                        style = OneUi.type.button,
+                        color = if (c.isM3Expressive) cs.onPrimary else Color.White,
+                    )
                 }
             }
             Box(
                 modifier = Modifier
                     .clip(OneUiShapes.Capsule)
-                    .background(c.surfaceContainer)
+                    .background(if (c.isM3Expressive) cs.secondaryContainer else c.surfaceContainer)
                     .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onReload)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
             ) {
-                Text(text = "Refresh", style = OneUi.type.button, color = c.onSurface)
+                Text(
+                    text = "Refresh",
+                    style = OneUi.type.button,
+                    color = if (c.isM3Expressive) cs.onSecondaryContainer else c.onSurface,
+                )
             }
         }
     }
@@ -728,21 +1028,23 @@ private fun SessionDoneCard(
     modifier: Modifier = Modifier,
 ) {
     val c = OneUi.colors
+    val cs = MaterialTheme.colorScheme
+    val cardShape = if (c.isM3Expressive) RoundedCornerShape(32.dp) else OneUiShapes.Card
+
     Column(
         modifier = modifier
             .padding(horizontal = 24.dp)
             .widthIn(max = 420.dp)
-            .clip(OneUiShapes.Card)
+            .clip(cardShape)
             .background(c.surface)
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_swipe_keep), // ONEUI-FALLBACK: check
-            contentDescription = null,
-            tint = c.positive,
-            modifier = Modifier.size(48.dp),
+        HeroBadgeIcon(
+            iconRes = AppIcons.keep(),
+            tint = if (c.isM3Expressive) cs.onPrimaryContainer else c.positive,
+            containerColor = cs.primaryContainer,
         )
         Text(
             text = "All caught up!",
@@ -751,37 +1053,42 @@ private fun SessionDoneCard(
         )
         Text(
             text = if (trashCount > 0) {
-                "$trashCount screenshots (${formatBytes(trashBytes)}) are queued for Trash."
+                "$trashCount items (${formatBytes(trashBytes)}) are queued for Trash."
             } else {
-                "You reviewed every screenshot in this session."
+                "You reviewed every item in this session."
             },
             style = OneUi.type.body,
             color = c.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         if (trashCount > 0) {
+            val trashBtnShape = if (c.isM3Expressive) RoundedCornerShape(20.dp) else OneUiShapes.Capsule
             Box(
                 modifier = Modifier
-                    .clip(OneUiShapes.Capsule)
-                    .background(c.negative)
-                    .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onOpenTrashReview)
+                    .clip(trashBtnShape)
+                    .background(if (c.isM3Expressive) cs.error else c.negative)
+                    .recoilClickable(RecoilKind.Button, trashBtnShape, onClick = onOpenTrashReview)
                     .padding(horizontal = 24.dp, vertical = 14.dp),
             ) {
                 Text(
                     text = "Review & Trash ($trashCount)",
                     style = OneUi.type.button,
-                    color = Color.White,
+                    color = if (c.isM3Expressive) cs.onError else Color.White,
                 )
             }
         }
         Box(
             modifier = Modifier
                 .clip(OneUiShapes.Capsule)
-                .background(c.surfaceContainer)
+                .background(if (c.isM3Expressive) cs.secondaryContainer else c.surfaceContainer)
                 .recoilClickable(RecoilKind.Button, OneUiShapes.Capsule, onClick = onRestart)
                 .padding(horizontal = 22.dp, vertical = 12.dp),
         ) {
-            Text(text = "Start over", style = OneUi.type.button, color = c.onSurface)
+            Text(
+                text = "Start over",
+                style = OneUi.type.button,
+                color = if (c.isM3Expressive) cs.onSecondaryContainer else c.onSurface,
+            )
         }
     }
 }

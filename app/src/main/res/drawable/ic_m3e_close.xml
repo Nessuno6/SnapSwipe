@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M3E Material Symbols Rounded close -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,13.41L7.1,18.31C6.71,18.7 6.08,18.7 5.69,18.31C5.3,17.92 5.3,17.29 5.69,16.9L10.59,12L5.69,7.1C5.3,6.71 5.3,6.08 5.69,5.69C6.08,5.3 6.71,5.3 7.1,5.69L12,10.59L16.9,5.69C17.29,5.3 17.92,5.3 18.31,5.69C18.7,6.08 18.7,6.71 18.31,7.1L13.41,12L18.31,16.9C18.7,17.29 18.7,17.92 18.31,18.31C17.92,18.7 17.29,18.7 16.9,18.31L12,13.41Z" />
+</vector>
