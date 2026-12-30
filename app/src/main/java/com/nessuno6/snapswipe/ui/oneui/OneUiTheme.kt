@@ -1,11 +1,17 @@
 package com.nessuno6.snapswipe.ui.oneui
 
 import android.graphics.Typeface
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,6 +19,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -43,6 +50,7 @@ object OneUiGray {
 @Immutable
 data class OneUiColors(
     val isDark: Boolean,
+    val isM3Expressive: Boolean,
     val background: Color,
     val surface: Color,
     val surfaceContainer: Color,
@@ -60,6 +68,8 @@ data class OneUiColors(
     val toast: Color,
     val onToast: Color,
     val accent: Color,
+    val accentContainer: Color,
+    val onAccentContainer: Color,
     val positive: Color,
     val negative: Color,
     val warning: Color,
@@ -67,6 +77,7 @@ data class OneUiColors(
 
 val OneUiLightColors = OneUiColors(
     isDark = false,
+    isM3Expressive = false,
     background = OneUiGray.G05,
     surface = OneUiGray.G01,
     surfaceContainer = OneUiGray.G15,
@@ -84,6 +95,8 @@ val OneUiLightColors = OneUiColors(
     toast = Color(0xF23A3A3D),
     onToast = OneUiGray.G01,
     accent = Color(0xFF387AFF),
+    accentContainer = Color(0x1F387AFF),
+    onAccentContainer = Color(0xFF387AFF),
     positive = Color(0xFF25B871),
     negative = Color(0xFFE8453C),
     warning = Color(0xFFF59E1B),
@@ -91,6 +104,7 @@ val OneUiLightColors = OneUiColors(
 
 val OneUiDarkColors = OneUiColors(
     isDark = true,
+    isM3Expressive = false,
     background = OneUiGray.G100,
     surface = OneUiGray.G95,
     surfaceContainer = OneUiGray.G90,
@@ -108,6 +122,8 @@ val OneUiDarkColors = OneUiColors(
     toast = Color(0xF24D4D52),
     onToast = OneUiGray.G01,
     accent = Color(0xFF528BFF),
+    accentContainer = Color(0x29528BFF),
+    onAccentContainer = Color(0xFF9AC0FF),
     positive = Color(0xFF25B871),
     negative = Color(0xFFFF6B61),
     warning = Color(0xFFFFB547),
@@ -116,6 +132,7 @@ val OneUiDarkColors = OneUiColors(
 object OneUiShapes {
     val Capsule = CircleShape
     val Card = RoundedCornerShape(26.dp)
+    val ExpressiveCard = RoundedCornerShape(30.dp)
     val Panel = RoundedCornerShape(28.dp)
     val TileSmall = RoundedCornerShape(16.dp)
     val Thumb = RoundedCornerShape(12.dp)
@@ -173,23 +190,26 @@ private val SamsungOneUiSansFontFamily: FontFamily by lazy {
     }
 }
 
-private fun ts(size: Int, weight: FontWeight, line: Int) =
-    TextStyle(fontFamily = SamsungOneUiSansFontFamily, fontSize = size.sp, fontWeight = weight, lineHeight = line.sp)
+private fun ts(family: FontFamily, size: Int, weight: FontWeight, line: Int) =
+    TextStyle(fontFamily = family, fontSize = size.sp, fontWeight = weight, lineHeight = line.sp)
 
-val OneUiTypography = OneUiType(
-    hero = ts(32, FontWeight.Bold, 38),
-    heroSubtitle = ts(14, FontWeight.Normal, 20),
-    toolbarTitle = ts(20, FontWeight.Bold, 26),
-    subpageTitle = ts(19, FontWeight.SemiBold, 24),
-    sectionHeader = ts(18, FontWeight.Bold, 24),
-    sectionLabel = ts(13, FontWeight.Medium, 18),
-    listPrimary = ts(17, FontWeight.Normal, 22),
-    listSecondary = ts(13, FontWeight.Normal, 18),
-    body = ts(15, FontWeight.Normal, 22),
-    button = ts(15, FontWeight.SemiBold, 20),
-    chip = ts(14, FontWeight.Medium, 18),
-    caption = ts(12, FontWeight.Normal, 16),
+private fun buildTypography(family: FontFamily) = OneUiType(
+    hero = ts(family, 32, FontWeight.Bold, 38),
+    heroSubtitle = ts(family, 14, FontWeight.Normal, 20),
+    toolbarTitle = ts(family, 20, FontWeight.Bold, 26),
+    subpageTitle = ts(family, 19, FontWeight.SemiBold, 24),
+    sectionHeader = ts(family, 18, FontWeight.Bold, 24),
+    sectionLabel = ts(family, 13, FontWeight.Medium, 18),
+    listPrimary = ts(family, 17, FontWeight.Normal, 22),
+    listSecondary = ts(family, 13, FontWeight.Normal, 18),
+    body = ts(family, 15, FontWeight.Normal, 22),
+    button = ts(family, 15, FontWeight.SemiBold, 20),
+    chip = ts(family, 14, FontWeight.Medium, 18),
+    caption = ts(family, 12, FontWeight.Normal, 16),
 )
+
+val OneUiTypography = buildTypography(SamsungOneUiSansFontFamily)
+val M3ExpressiveTypography = buildTypography(FontFamily.SansSerif)
 
 val LocalOneUiColors = staticCompositionLocalOf { OneUiLightColors }
 val LocalOneUiType = staticCompositionLocalOf { OneUiTypography }
@@ -199,33 +219,126 @@ object OneUi {
     val type: OneUiType @Composable @ReadOnlyComposable get() = LocalOneUiType.current
 }
 
+private val M3EFallbackLight = lightColorScheme(
+    primary = Color(0xFF5B4BDB),
+    onPrimary = Color(0xFFFCFCFF),
+    primaryContainer = Color(0xFFE5DEFF),
+    onPrimaryContainer = Color(0xFF1A0662),
+    secondary = Color(0xFF006B58),
+    secondaryContainer = Color(0xFFA7F2DD),
+    onSecondaryContainer = Color(0xFF002019),
+    error = Color(0xFFBA1A1A),
+    background = Color(0xFFF6F2FA),
+    surface = Color(0xFFFCFAFF),
+    surfaceContainer = Color(0xFFEDE8F4),
+    surfaceContainerHigh = Color(0xFFE4DEF0),
+    onBackground = Color(0xFF1B1B21),
+    onSurface = Color(0xFF1B1B21),
+    onSurfaceVariant = Color(0xFF47464F),
+    outlineVariant = Color(0xFFC8C5D0),
+)
+
+private val M3EFallbackDark = darkColorScheme(
+    primary = Color(0xFFC8BFFF),
+    onPrimary = Color(0xFF2E1A86),
+    primaryContainer = Color(0xFF4433C1),
+    onPrimaryContainer = Color(0xFFE5DEFF),
+    secondary = Color(0xFF8BD5C1),
+    secondaryContainer = Color(0xFF005142),
+    onSecondaryContainer = Color(0xFFA7F2DD),
+    error = Color(0xFFFFB4AB),
+    background = Color(0xFF121118),
+    surface = Color(0xFF1C1B24),
+    surfaceContainer = Color(0xFF252430),
+    surfaceContainerHigh = Color(0xFF302E3D),
+    onBackground = Color(0xFFE6E1EC),
+    onSurface = Color(0xFFE6E1EC),
+    onSurfaceVariant = Color(0xFFC8C5D0),
+    outlineVariant = Color(0xFF47464F),
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun OneUiTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val c = if (darkTheme) OneUiDarkColors else OneUiLightColors
-    val m3 = if (darkTheme) {
-        darkColorScheme(
-            primary = c.accent,
-            background = c.background,
-            surface = c.surface,
-            surfaceContainer = c.surfaceContainer,
-            onBackground = c.onSurface,
-            onSurface = c.onSurface,
-            onSurfaceVariant = c.onSurfaceVariant,
-            outlineVariant = c.divider,
+fun OneUiTheme(
+    useM3Expressive: Boolean = true,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+
+    if (useM3Expressive) {
+        val m3Scheme = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme -> dynamicDarkColorScheme(context)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !darkTheme -> dynamicLightColorScheme(context)
+            darkTheme -> M3EFallbackDark
+            else -> M3EFallbackLight
+        }
+        val expressiveColors = OneUiColors(
+            isDark = darkTheme,
+            isM3Expressive = true,
+            background = m3Scheme.background,
+            surface = m3Scheme.surfaceContainerLow,
+            surfaceContainer = m3Scheme.surfaceContainerHigh,
+            surfaceContainerHigh = m3Scheme.surfaceContainerHighest,
+            onSurface = m3Scheme.onSurface,
+            onSurfaceVariant = m3Scheme.onSurfaceVariant,
+            onSurfaceTertiary = m3Scheme.onSurfaceVariant.copy(alpha = 0.65f),
+            divider = m3Scheme.outlineVariant.copy(alpha = 0.45f),
+            glass = m3Scheme.surfaceContainerHigh,
+            glassTint = Color.Transparent,
+            glassRim = m3Scheme.outlineVariant.copy(alpha = 0.35f),
+            pressed = m3Scheme.primary.copy(alpha = 0.14f),
+            selectedCapsule = m3Scheme.secondaryContainer,
+            scrim = Color(0x33000000),
+            toast = m3Scheme.inverseSurface,
+            onToast = m3Scheme.inverseOnSurface,
+            accent = m3Scheme.primary,
+            accentContainer = m3Scheme.primaryContainer,
+            onAccentContainer = m3Scheme.onPrimaryContainer,
+            positive = if (darkTheme) Color(0xFF6ADBA3) else Color(0xFF188652),
+            negative = m3Scheme.error,
+            warning = if (darkTheme) Color(0xFFFFB547) else Color(0xFFD9820B),
         )
+        CompositionLocalProvider(
+            LocalOneUiColors provides expressiveColors,
+            LocalOneUiType provides M3ExpressiveTypography,
+        ) {
+            MaterialExpressiveTheme(
+                colorScheme = m3Scheme,
+                motionScheme = MotionScheme.expressive(),
+                content = content,
+            )
+        }
     } else {
-        lightColorScheme(
-            primary = c.accent,
-            background = c.background,
-            surface = c.surface,
-            surfaceContainer = c.surfaceContainer,
-            onBackground = c.onSurface,
-            onSurface = c.onSurface,
-            onSurfaceVariant = c.onSurfaceVariant,
-            outlineVariant = c.divider,
-        )
-    }
-    CompositionLocalProvider(LocalOneUiColors provides c, LocalOneUiType provides OneUiTypography) {
-        MaterialTheme(colorScheme = m3, content = content)
+        val c = if (darkTheme) OneUiDarkColors else OneUiLightColors
+        val m3 = if (darkTheme) {
+            darkColorScheme(
+                primary = c.accent,
+                background = c.background,
+                surface = c.surface,
+                surfaceContainer = c.surfaceContainer,
+                onBackground = c.onSurface,
+                onSurface = c.onSurface,
+                onSurfaceVariant = c.onSurfaceVariant,
+                outlineVariant = c.divider,
+            )
+        } else {
+            lightColorScheme(
+                primary = c.accent,
+                background = c.background,
+                surface = c.surface,
+                surfaceContainer = c.surfaceContainer,
+                onBackground = c.onSurface,
+                onSurface = c.onSurface,
+                onSurfaceVariant = c.onSurfaceVariant,
+                outlineVariant = c.divider,
+            )
+        }
+        CompositionLocalProvider(
+            LocalOneUiColors provides c,
+            LocalOneUiType provides OneUiTypography,
+        ) {
+            MaterialTheme(colorScheme = m3, content = content)
+        }
     }
 }

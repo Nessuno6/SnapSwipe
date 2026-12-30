@@ -1,6 +1,8 @@
 package com.nessuno6.snapswipe.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,6 +74,16 @@ fun SwipeCardDeck(
         val density = LocalDensity.current
         val cardWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(300f) }
         val thresholdPx = cardWidthPx * 0.28f
+
+        val isM3E = OneUi.colors.isM3Expressive
+        val snapBackSpec = if (isM3E) {
+            spring<Float>(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+        } else {
+            tween(OneUiDuration.CardSnapBack, easing = OneUiEasing.Default)
+        }
 
         val offsetX = remember(currentItem.id) { Animatable(0f) }
         val offsetY = remember(currentItem.id) { Animatable(0f) }
@@ -146,18 +158,8 @@ fun SwipeCardDeck(
                                     offsetX.value >= thresholdPx -> animateOut(ProgrammaticSwipe.RIGHT)
                                     else -> {
                                         scope.launch {
-                                            launch {
-                                                offsetX.animateTo(
-                                                    0f,
-                                                    tween(OneUiDuration.CardSnapBack, easing = OneUiEasing.Default),
-                                                )
-                                            }
-                                            launch {
-                                                offsetY.animateTo(
-                                                    0f,
-                                                    tween(OneUiDuration.CardSnapBack, easing = OneUiEasing.Default),
-                                                )
-                                            }
+                                            launch { offsetX.animateTo(0f, snapBackSpec) }
+                                            launch { offsetY.animateTo(0f, snapBackSpec) }
                                         }
                                     }
                                 }
@@ -165,12 +167,8 @@ fun SwipeCardDeck(
                             onDragCancel = {
                                 if (isAnimatingOut) return@detectDragGestures
                                 scope.launch {
-                                    launch {
-                                        offsetX.animateTo(0f, tween(OneUiDuration.CardSnapBack, easing = OneUiEasing.Default))
-                                    }
-                                    launch {
-                                        offsetY.animateTo(0f, tween(OneUiDuration.CardSnapBack, easing = OneUiEasing.Default))
-                                    }
+                                    launch { offsetX.animateTo(0f, snapBackSpec) }
+                                    launch { offsetY.animateTo(0f, snapBackSpec) }
                                 }
                             },
                             onDrag = { change, dragAmount ->
@@ -206,9 +204,10 @@ private fun ScreenshotCardContent(
     val c = OneUi.colors
     val context = LocalContext.current
 
+    val cardShape = if (c.isM3Expressive) OneUiShapes.ExpressiveCard else OneUiShapes.Card
     Box(
         modifier = modifier
-            .clip(OneUiShapes.Card)
+            .clip(cardShape)
             .background(c.surface),
     ) {
         AsyncImage(

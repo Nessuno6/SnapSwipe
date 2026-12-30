@@ -1,6 +1,7 @@
 package com.nessuno6.snapswipe.ui
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -47,6 +48,7 @@ data class SnapSwipeUiState(
     val history: List<SwipeRecord> = emptyList(),
     val folderSelection: FolderSelection = FolderSelection.Screenshots,
     val sortOrder: SortOrder = SortOrder.RANDOM,
+    val useM3Expressive: Boolean = true,
     val isLoading: Boolean = false,
     val hasLoadedOnce: Boolean = false,
     val showTrashReview: Boolean = false,
@@ -65,9 +67,29 @@ data class SnapSwipeUiState(
 
 class SnapSwipeViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = ScreenshotRepository(application.contentResolver)
+    private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val _uiState = MutableStateFlow(SnapSwipeUiState())
+    private val _uiState = MutableStateFlow(
+        SnapSwipeUiState(
+            folderSelection = readSavedFolder(),
+            sortOrder = readSavedSortOrder(),
+            useM3Expressive = prefs.getBoolean(KEY_M3_EXPRESSIVE, true),
+        )
+    )
     val uiState: StateFlow<SnapSwipeUiState> = _uiState.asStateFlow()
+
+    private fun readSavedFolder(): FolderSelection {
+        return when (val saved = prefs.getString(KEY_FOLDER, FOLDER_SCREENSHOTS)) {
+            null, FOLDER_SCREENSHOTS -> FolderSelection.Screenshots
+            FOLDER_ALL -> FolderSelection.AllPhotos
+            else -> FolderSelection.Specific(saved)
+        }
+    }
+
+    private fun readSavedSortOrder(): SortOrder {
+        val saved = prefs.getString(KEY_SORT_ORDER, SortOrder.RANDOM.name)
+        return SortOrder.entries.firstOrNull { it.name == saved } ?: SortOrder.RANDOM
+    }
 
     fun loadScreenshots(resetSession: Boolean = false) {
         viewModelScope.launch {
@@ -197,14 +219,32 @@ class SnapSwipeViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setFolderSelection(selection: FolderSelection) {
         if (_uiState.value.folderSelection == selection) return
+        val encoded = when (selection) {
+            FolderSelection.Screenshots -> FOLDER_SCREENSHOTS
+            FolderSelection.AllPhotos -> FOLDER_ALL
+            is FolderSelection.Specific -> selection.bucketName
+        }
+        prefs.edit().putString(KEY_FOLDER, encoded).apply()
         _uiState.update { it.copy(folderSelection = selection) }
         loadScreenshots(resetSession = true)
     }
 
     fun setSortOrder(sortOrder: SortOrder) {
         if (_uiState.value.sortOrder == sortOrder) return
+        prefs.edit().putString(KEY_SORT_ORDER, sortOrder.name).apply()
         _uiState.update { it.copy(sortOrder = sortOrder) }
         loadScreenshots(resetSession = true)
+    }
+
+    fun setRandomOrderEnabled(enabled: Boolean) {
+        val nextSort = if (enabled) SortOrder.RANDOM else SortOrder.NEWEST
+        setSortOrder(nextSort)
+    }
+
+    fun setUseM3Expressive(enabled: Boolean) {
+        if (_uiState.value.useM3Expressive == enabled) return
+        prefs.edit().putBoolean(KEY_M3_EXPRESSIVE, enabled).apply()
+        _uiState.update { it.copy(useM3Expressive = enabled) }
     }
 
     fun restartSession() {
@@ -316,5 +356,14 @@ class SnapSwipeViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         UpdateManager.launchApkInstaller(ctx, apkFile)
+    }
+
+    companion object {
+        private const val PREFS_NAME = "snapswipe_prefs"
+        private const val KEY_FOLDER = "folder_selection"
+        private const val KEY_SORT_ORDER = "sort_order"
+        private const val KEY_M3_EXPRESSIVE = "use_m3_expressive"
+        private const val FOLDER_SCREENSHOTS = "__SCREENSHOTS__"
+        private const val FOLDER_ALL = "__ALL_PHOTOS__"
     }
 }

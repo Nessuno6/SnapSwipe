@@ -45,6 +45,19 @@ fun Modifier.oneUiGlass(
     elevation: Dp = OneUiDimens.ElevationMd,
 ): Modifier {
     val c = OneUi.colors
+    if (c.isM3Expressive) {
+        return this
+            .shadow(
+                elevation = if (c.isDark) 2.dp else 6.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.08f),
+                spotColor = Color.Black.copy(alpha = 0.14f),
+            )
+            .clip(shape)
+            .background(c.surfaceContainer)
+            .border(1.dp, c.glassRim, shape)
+    }
     val style = oneUiGlassStyle()
     return this
         .shadow(

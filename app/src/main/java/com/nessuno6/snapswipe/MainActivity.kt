@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.nessuno6.snapswipe.ui.SnapSwipeScreen
 import com.nessuno6.snapswipe.ui.SnapSwipeViewModel
 import com.nessuno6.snapswipe.ui.oneui.OneUiTheme
@@ -22,7 +24,8 @@ class MainActivity : ComponentActivity() {
         val openUpdate = intent?.getBooleanExtra(UpdateCheckWorker.EXTRA_OPEN_UPDATE, false) == true
 
         setContent {
-            OneUiTheme {
+            val state by viewModel.uiState.collectAsState()
+            OneUiTheme(useM3Expressive = state.useM3Expressive) {
                 SnapSwipeScreen(
                     viewModel = viewModel,
                     openUpdateOnStart = openUpdate,

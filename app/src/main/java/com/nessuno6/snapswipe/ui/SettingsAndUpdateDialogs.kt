@@ -21,6 +21,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,9 +71,12 @@ fun SettingsScreen(
     folderSelection: FolderSelection,
     availableFolders: List<MediaFolder>,
     sortOrder: SortOrder,
+    useM3Expressive: Boolean,
     updateState: UpdateUiState,
     onSelectFolder: (FolderSelection) -> Unit,
     onSelectSort: (SortOrder) -> Unit,
+    onToggleRandom: (Boolean) -> Unit,
+    onToggleM3Expressive: (Boolean) -> Unit,
     onRestartSession: () -> Unit,
     onCheckUpdates: () -> Unit,
     onBack: () -> Unit,
@@ -109,6 +114,23 @@ fun SettingsScreen(
                 modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                SectionLabel("Appearance & Mode")
+                GroupedCard {
+                    ToggleRow(
+                        title = "Material 3 Expressive",
+                        subtitle = if (useM3Expressive) "Dynamic colors & expressive springs" else "One UI 9 glass theme",
+                        checked = useM3Expressive,
+                        onCheckedChange = onToggleM3Expressive,
+                    )
+                    InsetDivider()
+                    ToggleRow(
+                        title = "Random order",
+                        subtitle = if (sortOrder == SortOrder.RANDOM) "Shuffled deck every session" else "Sorted: ${sortOrder.label}",
+                        checked = sortOrder == SortOrder.RANDOM,
+                        onCheckedChange = onToggleRandom,
+                    )
+                }
+
                 SectionLabel("Source")
                 GroupedCard {
                     SelectableRow(
@@ -250,6 +272,53 @@ private fun InsetDivider() {
         thickness = 0.75.dp,
         color = OneUi.colors.divider,
     )
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val c = OneUi.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(OneUiDimens.ListRowDouble)
+            .recoilClickable(RecoilKind.List, OneUiShapes.TileSmall) { onCheckedChange(!checked) }
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = OneUi.type.listPrimary,
+                color = c.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = OneUi.type.listSecondary,
+                color = c.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFFFCFCFF),
+                checkedTrackColor = c.accent,
+                uncheckedThumbColor = c.onSurfaceVariant,
+                uncheckedTrackColor = c.surfaceContainer,
+                uncheckedBorderColor = c.divider,
+            ),
+        )
+    }
 }
 
 @Composable
